@@ -220,4 +220,4 @@ House-Price-Prediction/
 
 ---
 
-*This README was generated from the contents of `HousePricePrediction.ipynb`. No license is currently specified — add a `LICENSE` file (e.g., MIT) if you plan to share or open-source this project.*
+ 
