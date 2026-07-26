@@ -1,11 +1,9 @@
-# House Price Prediction Using Machine Learning
+# Loan Prediction Using Machine Learning
 
-![Python](https://img.shields.io/badge/Python-3.10-blue?logo=python&logoColor=white)
-![scikit--learn](https://img.shields.io/badge/scikit--learn-ML%20Pipeline-F7931E?logo=scikitlearn&logoColor=white)
-![XGBoost](https://img.shields.io/badge/XGBoost-enabled-brightgreen)
-![LightGBM](https://img.shields.io/badge/LightGBM-enabled-9cf)
+![Python](https://img.shields.io/badge/Python-3.13-blue?logo=python&logoColor=white)
+![scikit--learn](https://img.shields.io/badge/scikit--learn-SVM-F7931E?logo=scikitlearn&logoColor=white)
 
-A complete regression workflow that predicts median house values for California districts from 1990 census block-group data — exploratory analysis and a preprocessing pipeline, baseline and cross-validated model comparison, hyperparameter tuning, residual diagnostics, and a reusable prediction function, plus an extended experiment comparing gradient-boosting libraries with engineered features.
+A binary classification workflow that predicts loan approval status for applicants using a linear Support Vector Classifier — data cleaning, categorical encoding, exploratory visualizations, a stratified train/test split, and model evaluation.
 
 ## Table of Contents
 
@@ -13,7 +11,6 @@ A complete regression workflow that predicts median house values for California 
 - [Dataset](#dataset)
 - [Project Workflow](#project-workflow)
 - [Results](#results)
-- [Using the Trained Model](#using-the-trained-model)
 - [Tech Stack](#tech-stack)
 - [Getting Started](#getting-started)
 - [Project Structure](#project-structure)
@@ -21,202 +18,112 @@ A complete regression workflow that predicts median house values for California 
 
 ## Overview
 
-This notebook builds an end-to-end machine learning pipeline to predict `median_house_value` for California housing districts. It covers:
+This notebook builds a classification pipeline to predict `Loan_Status` (approved or not) for loan applicants, using the well-known "Loan Prediction" dataset originally from an Analytics Vidhya hackathon for Dream Housing Finance. It covers:
 
-- Exploratory data analysis (distributions, correlations, outliers)
-- A `scikit-learn` preprocessing pipeline (imputation, scaling, one-hot encoding)
-- A linear regression baseline
-- A 5-model comparison (Linear Regression, Ridge, Lasso, Random Forest, HistGradientBoosting) via 5-fold cross-validation
-- Hyperparameter tuning of the best-performing model with `GridSearchCV`
-- Residual analysis on the final tuned model
-- A `predict_house_price()` function for single-record inference
-- An extended experiment with engineered features, a log-transformed target, and a head-to-head comparison of HistGradientBoosting, XGBoost, and LightGBM
+- Data cleaning (missing-value removal, categorical recoding)
+- Exploratory visualizations (Education and Marital Status vs. loan approval)
+- Categorical-to-numeric encoding
+- A stratified 80/20 train/test split
+- Training and evaluating a linear-kernel `SVC` (Support Vector Classifier)
 
 ## Dataset
 
-The notebook loads a local `housing.csv` — the classic California housing dataset derived from the 1990 U.S. census (one row per census block group). It is **not included in this repository**; supply your own copy (e.g., from Kaggle's "California Housing Prices" dataset) and point `CSV_PATH` to it.
+The notebook loads a local CSV — `train_u6lujuX_CVtuZ9i.csv`, the classic "Loan Prediction" dataset. It is **not included in this repository**; supply your own copy and update the hardcoded file path in the notebook.
 
-**Shape:** 20,640 rows × 10 columns
+**Original shape:** 614 rows × 13 columns. **After dropping rows with missing values:** 480 rows.
 
-| Feature | Type | Description |
+| Column | Type | Description |
 |---|---|---|
-| `longitude` | float | Geographic longitude of the block group |
-| `latitude` | float | Geographic latitude of the block group |
-| `housing_median_age` | float | Median age of houses in the block group (years) |
-| `total_rooms` | float | Total rooms across all households in the block group |
-| `total_bedrooms` | float | Total bedrooms across all households (207 missing values) |
-| `population` | float | Total population in the block group |
-| `households` | float | Total number of households in the block group |
-| `median_income` | float | Median household income, in tens of thousands of USD |
-| `ocean_proximity` | categorical | Location relative to the ocean (5 classes) |
-| `median_house_value` | float — **target** | Median house value in USD |
+| `Loan_ID` | string | Unique loan application ID (dropped before modeling) |
+| `Gender` | categorical | Male / Female |
+| `Married` | categorical | Applicant's marital status (Yes/No) |
+| `Dependents` | categorical | Number of dependents (0, 1, 2, `3+` recoded to `4`) |
+| `Education` | categorical | Graduate / Not Graduate |
+| `Self_Employed` | categorical | Yes/No |
+| `ApplicantIncome` | numeric | Applicant's monthly income |
+| `CoapplicantIncome` | numeric | Co-applicant's monthly income |
+| `LoanAmount` | numeric | Loan amount requested, in thousands |
+| `Loan_Amount_Term` | numeric | Loan repayment term, in months |
+| `Credit_History` | numeric (0/1) | Whether credit history meets guidelines |
+| `Property_Area` | categorical | Urban / Semiurban / Rural |
+| `Loan_Status` | categorical — **target** | Loan approved: `Y` / `N` |
 
-`ocean_proximity` distribution: `<1H OCEAN` (9,136), `INLAND` (6,551), `NEAR OCEAN` (2,658), `NEAR BAY` (2,290), `ISLAND` (5) — the `ISLAND` class is extremely rare.
+**Missing values (before cleaning):**
+
+| Column | Missing |
+|---|---|
+| `Credit_History` | 50 |
+| `Self_Employed` | 32 |
+| `LoanAmount` | 22 |
+| `Dependents` | 15 |
+| `Loan_Amount_Term` | 14 |
+| `Gender` | 13 |
+| `Married` | 3 |
 
 **Data quality notes:**
-- No duplicate rows.
-- Only `total_bedrooms` has missing values (207 rows, ~1%).
-- `median_house_value` is capped at $500,001 — 965 rows (~4.7% of the data) share this exact value, which can distort predictions for high-value districts.
-- `median_income` is by far the strongest single predictor of the target (Pearson correlation ≈ 0.688); `latitude` (-0.144) and `longitude` (-0.046) are weakly negatively correlated with it.
+- 134 of 614 rows (~22%) contain at least one missing value and are dropped entirely rather than imputed, leaving 480 rows for modeling.
+- `Dependents` values of `"3+"` are recoded to `4` so the column can be treated numerically (274 applicants have 0 dependents, 85 have 2, 80 have 1, and 41 have 4/`"3+"`).
+- The intended `Loan_Status` → 0/1 mapping targets a column named `Loan_status` (lowercase `s`), which doesn't match the actual `Loan_Status` column — so it has no effect, and the target keeps its original `Y`/`N` string labels. This is harmless here since scikit-learn accepts string class labels directly for classification targets.
 
 ## Project Workflow
 
-1. **EDA** — shape/info checks, missing-value and duplicate audits, descriptive statistics, count plots for `ocean_proximity`, histograms and box plots for every numeric feature, and a correlation heatmap.
-2. **Preprocessing pipeline** — an 80/20 train/test split (16,512 train / 4,128 test rows, `random_state=42`) feeding a `ColumnTransformer`: numeric features get median imputation + standard scaling, `ocean_proximity` gets most-frequent imputation + one-hot encoding.
-3. **Baseline model** — a `LinearRegression` on the full pipeline, evaluated on train and test.
-4. **Model comparison** — `LinearRegression`, `Ridge`, `Lasso`, `RandomForestRegressor`, and `HistGradientBoostingRegressor`, each scored with 5-fold cross-validation on RMSE, MAE, and R².
-5. **Hyperparameter tuning** — `GridSearchCV` over 243 parameter combinations (1,215 fits) for `HistGradientBoostingRegressor`, the best CV performer.
-6. **Final evaluation** — the tuned model refit on the full training set and scored on the held-out test set.
-7. **Residual analysis** — residuals-vs-predictions scatter plot and residual distribution histogram.
-8. **Predictive system** — `predict_house_price()`, a function that wraps the tuned pipeline for single-record inference.
-9. **Extended experiment** — ratio features (`rooms_per_household`, `bedrooms_per_room`, `population_per_household`), a log1p-transformed target, exploratory spatial clustering with `KMeans`/`GroupKFold`, and a re-tuned `HistGradientBoostingRegressor` compared against `XGBoost` and `LightGBM`.
+1. **Load data** — read the CSV into a DataFrame.
+2. **Initial EDA** — `shape`, `describe()`, and a missing-value audit.
+3. **Clean missing values** — drop every row with any missing value (614 → 480 rows).
+4. **Recode `Dependents`** — `"3+"` → `4`.
+5. **Visualize** — count plots of `Education` and `Married` against `Loan_Status`.
+6. **Encode categoricals** — `Married`, `Gender`, `Self_Employed`, `Property_Area`, and `Education` mapped to numeric codes.
+7. **Split features/target** — `X` drops `Loan_ID` and `Loan_Status`; `Y` is `Loan_Status`.
+8. **Train/test split** — 80/20, stratified on `Y`, `random_state=2` (384 train / 96 test rows).
+9. **Train model** — a linear-kernel `SVC`.
+10. **Evaluate** — accuracy on both the training and test sets.
 
 ## Results
 
-### Baseline: Linear Regression
-
-| Split | RMSE | MAE | R² |
-|---|---|---|---|
-| Train | $68,433.94 | $49,594.84 | 0.650 |
-| Test | $70,059.19 | $50,670.49 | 0.625 |
-
-### 5-Fold Cross-Validation Model Comparison
-
-| Model | CV RMSE | CV MAE | CV R² |
-|---|---|---|---|
-| **HistGradientBoosting** | **$48,277.37** | **$32,353.19** | **0.826** |
-| Random Forest | $49,445.29 | $32,328.53 | 0.817 |
-| Ridge | $68,595.62 | $49,664.33 | 0.648 |
-| Lasso | $68,603.23 | $49,667.26 | 0.648 |
-| Linear Regression | $68,604.16 | $49,667.16 | 0.648 |
-
-`HistGradientBoostingRegressor` was the strongest performer and was carried forward for tuning.
-
-### Tuned Final Model
-
-`GridSearchCV` best CV RMSE: **$47,408.38**, with best parameters:
-
-| Parameter | Value |
+| Split | Accuracy |
 |---|---|
-| `learning_rate` | 0.1 |
-| `max_depth` | None |
-| `max_leaf_nodes` | 63 |
-| `min_samples_leaf` | 20 |
-| `l2_regularization` | 0.1 |
+| Train | 77.86% |
+| Test | 81.25% |
 
-Refit on the full training set:
-
-| Split | RMSE | MAE | R² |
-|---|---|---|---|
-| Train | $36,086.48 | $24,537.34 | 0.903 |
-| Test | $46,931.20 | $31,156.24 | 0.832 |
-
-The gap between train and test performance suggests some overfitting, though a test R² of 0.832 is a solid result for this dataset.
-
-### Extended Experiment: Boosting Library Comparison
-
-Using engineered ratio features and a log-transformed target (predictions converted back to dollars for comparison):
-
-| Model | RMSE | R² |
-|---|---|---|
-| **HistGradientBoosting** (re-tuned: `max_bins=128`, `max_iter=300`) | **$46,904.69** | **0.8321** |
-| LightGBM | $48,733.04 | 0.8188 |
-| XGBoost | $49,270.48 | 0.8147 |
-
-This experiment used a plain random train/test split — the `KMeans`/`GroupKFold` spatial grouping set up earlier in this section wasn't yet wired into the evaluation (see [Future Improvements](#future-improvements)). This phase also drops `ocean_proximity` and skips the earlier imputation/scaling pipeline, relying instead on the tree models' native handling of missing values.
-
-## Using the Trained Model
-
-The tuned pipeline (`hgb_best`, from the main workflow) is wrapped for single-record predictions:
-
-```python
-def predict_house_price(
-    model,
-    longitude: float,
-    latitude: float,
-    housing_median_age: float,
-    total_rooms: float,
-    total_bedrooms: float,
-    population: float,
-    households: float,
-    median_income: float,
-    ocean_proximity: str
-) -> float:
-    """
-    Predict median_house_value for one new house.
-    total_bedrooms can be np.nan (pipeline will impute).
-    """
-    new_row = pd.DataFrame([{
-        "longitude": longitude,
-        "latitude": latitude,
-        "housing_median_age": housing_median_age,
-        "total_rooms": total_rooms,
-        "total_bedrooms": total_bedrooms,
-        "population": population,
-        "households": households,
-        "median_income": median_income,
-        "ocean_proximity": ocean_proximity
-    }])
-    return float(model.predict(new_row)[0])
-```
-
-Example:
-
-```python
-example_pred = predict_house_price(
-    model=hgb_best,
-    longitude=-122.230,
-    latitude=37.880,
-    housing_median_age=41,
-    total_rooms=880,
-    total_bedrooms=129,
-    population=322,
-    households=126,
-    median_income=8.3252,
-    ocean_proximity="NEAR BAY"
-)
-# → 454174.85
-```
-
-This record's actual value in the dataset is $452,600 — the model's prediction lands within about $1,575 of the true value.
+Test accuracy comes out slightly higher than training accuracy here — plausible with a 96-row test set, but worth confirming with cross-validation rather than a single split. Accuracy is also the only metric reported; since it doesn't distinguish false approvals from false rejections, adding precision/recall/F1 or a confusion matrix (and checking class balance in `Loan_Status`) would give a fuller picture.
 
 ## Tech Stack
 
-- **Python** 3.10
+- **Python** 3.13
 - **pandas** / **numpy** — data handling
 - **matplotlib** / **seaborn** — visualization
-- **scikit-learn** — pipelines, preprocessing, model selection, and the Linear/Ridge/Lasso/RandomForest/HistGradientBoosting models
-- **XGBoost** and **LightGBM** — gradient boosting comparison in the extended experiment
+- **scikit-learn** — `SVC`, `train_test_split`, `accuracy_score`
 
 ## Getting Started
 
 1. Install dependencies:
    ```bash
-   pip install numpy pandas matplotlib seaborn scikit-learn xgboost lightgbm jupyter
+   pip install numpy pandas matplotlib seaborn scikit-learn jupyter
    ```
-2. Obtain `housing.csv` (the California housing dataset) and place it alongside the notebook, or update the `CSV_PATH` variable near the top of the notebook to point to your copy — it's currently hardcoded to a local path.
+2. Obtain the dataset (`train_u6lujuX_CVtuZ9i.csv`) and place it alongside the notebook, or update the hardcoded path near the top of the notebook.
 3. Launch Jupyter and run the cells in order:
    ```bash
-   jupyter notebook HousePricePrediction.ipynb
+   jupyter notebook loan_pred.ipynb
    ```
 
 ## Project Structure
 
 ```
-House-Price-Prediction/
-├── HousePricePrediction.ipynb   # Main analysis & modeling notebook
-├── housing.csv                  # Dataset — not included, add your own copy
+Loan-Prediction/
+├── loan_pred.ipynb              # Main analysis & modeling notebook
+├── train_u6lujuX_CVtuZ9i.csv    # Dataset — not included, add your own copy
 └── README.md                    # This file
 ```
 
 ## Future Improvements
 
-- Wire the `KMeans`/`GroupKFold` spatial grouping (already defined in the extended experiment) into the actual evaluation split, to test geographic generalization rather than a random split.
-- Apply one consistent preprocessing pipeline across both modeling phases so every model sees the same features and encoding.
-- Persist the final pipeline with `joblib` so predictions don't require retraining each session.
-- Add a `requirements.txt` or environment file for reproducibility.
-- Wrap `predict_house_price()` in a small API (FastAPI/Flask) or a Streamlit app for interactive use.
-- Add automated tests around the preprocessing pipeline and prediction function.
+- Impute missing values (mode for categorical columns, median for numeric ones) instead of dropping ~22% of records.
+- Scale numeric features (`ApplicantIncome`, `CoapplicantIncome`, `LoanAmount`) before training — SVMs are sensitive to feature magnitude, and these features span into the tens of thousands while others are 0/1.
+- Fix the `Loan_status`/`Loan_Status` naming mismatch so the target is explicitly encoded to 0/1; harmless today, but needed for metrics like ROC-AUC that expect numeric labels.
+- Report precision, recall, F1, and a confusion matrix alongside accuracy.
+- Validate with cross-validation rather than a single train/test split.
+- Compare against other classifiers (Logistic Regression, Random Forest, Gradient Boosting).
+- Add a `requirements.txt` and persist the trained model with `joblib`.
 
 ---
 
